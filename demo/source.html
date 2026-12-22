@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manhole toggle: a dark mode switch with something living in it</title>
+<meta name="description" content="A dark mode switch that opens like a manhole. One tag, no dependencies.">
+<script>
+  // Before anything is drawn, so the page never flashes the wrong mode.
+  try { document.documentElement.dataset.theme = localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  :root { color-scheme: light; --ground: #d6d3cb; --joint: #bdb9af; --slab: #e4e1da; --ink: #1d1c1a; --soft: #55524b; --line: #f0b400; --on-line: #1d1c1a; }
+  :root[data-theme="dark"] { color-scheme: dark; --ground: #1b1c1e; --joint: #0f1011; --slab: #27292c; --ink: #f4f1ea; --soft: #b5b1a8; --line: #ffc72e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1, h2, legend, .sign { font-family: "DIN Condensed", "Bahnschrift SemiCondensed", "Roboto Condensed", "Arial Narrow", sans-serif; font-weight: 700; line-height: 1; }
+  .street { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: linear-gradient(var(--joint) 0 3px, transparent 3px) 0 0 / 100% 168px, linear-gradient(90deg, var(--joint) 0 3px, transparent 3px) calc(50% - 1.5px) 0 / 168px 100%; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(18px, 4vw, 48px); }
+  .sign { margin: 0; font-size: 26px; }
+  a { color: inherit; text-underline-offset: 4px; }
+  .hole { position: relative; z-index: 1; display: grid; place-items: center; padding: 24px; }
+  .hole manhole-toggle { --manhole-size: min(46svh, 68vw, 400px); }
+  .kerb { background: var(--slab); border-top: 8px solid var(--line); padding: 28px clamp(18px, 4vw, 48px) 32px; display: grid; grid-template-columns: minmax(280px, 1.1fr) 2fr; gap: 28px 56px; align-items: center; }
+  h1 { margin: 0 0 10px; font-size: clamp(38px, 5vw, 60px); text-wrap: balance; }
+  .kerb p { margin: 0; color: var(--soft); max-width: 46ch; }
+  .controls { display: flex; flex-wrap: wrap; gap: 20px 36px; align-items: end; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend, .speed span { padding: 0; margin-bottom: 8px; font-size: 19px; }
+  .choices { display: flex; }
+  .choices label { cursor: pointer; }
+  .choices input { position: absolute; opacity: 0; }
+  .choices span { display: block; min-height: 46px; padding: 9px 18px; border: 2px solid var(--ink); margin-right: -2px; font-weight: 600; }
+  .choices input:checked + span { background: var(--ink); color: var(--slab); }
+  .choices input:focus-visible + span { outline: 3px solid #2f7de1; outline-offset: 3px; position: relative; }
+  .speed { display: grid; flex: 1 1 200px; max-width: 300px; }
+  .speed input { width: 100%; height: 46px; margin: 0; accent-color: var(--line); }
+  main { max-width: 1040px; margin: auto; padding: 72px clamp(18px, 4vw, 48px) 96px; display: grid; gap: 64px; }
+  h2 { font-size: 36px; margin: 0 0 14px; }
+  .sample { display: flex; align-items: center; gap: 18px; padding: 14px 20px; background: var(--slab); }
+  .sample b { margin-right: auto; }
+  .sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 44px; padding: 34px 20px 54px; }
+  pre { margin: 0; padding: 20px; overflow-x: auto; background: var(--slab); font: 15px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 12px 28px; margin: 0; }
+  dt { font: 600 15px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  dd { margin: 0; color: var(--soft); }
+  @media (max-width: 760px) { .kerb { grid-template-columns: 1fr; } dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 14px; } .hole manhole-toggle { --manhole-size: min(40svh, 62vw); } }
+</style>
+</head>
+<body>
+<section class="street">
+  <header><p class="sign">Manhole toggle</p><a href="#use">Use it</a></header>
+  <div class="hole"><manhole-toggle id="big" repeat="full"></manhole-toggle></div>
+  <div class="kerb">
+    <div><h1>Something lives under your dark mode switch</h1><p>Press the cover. Press it again before it's done and whatever got out is dragged back in.</p></div>
+    <form class="controls">
+      <fieldset><legend>What's down there</legend><div class="choices"><label><input type="radio" name="liquid" value="ink" checked><span>Ink</span></label><label><input type="radio" name="liquid" value="slime"><span>Slime</span></label></div></fieldset>
+      <fieldset><legend>Cover</legend><div class="choices"><label><input type="radio" name="cover" value="manhole" checked><span>Manhole</span></label><label><input type="radio" name="cover" value="vinyl"><span>Vinyl</span></label></div></fieldset>
+      <label class="speed"><span class="sign">Slow it down</span><input type="range" id="speed" min="1100" max="8000" step="100" value="1100"></label>
+    </form>
+  </div>
+</section>
+<main>
+  <section><h2>At its real size</h2><div class="sample"><b>Your site</b><span>Docs</span><span>Blog</span><manhole-toggle></manhole-toggle></div>
+    <div class="sizes"><manhole-toggle style="--manhole-size: 32px"></manhole-toggle><manhole-toggle></manhole-toggle><manhole-toggle style="--manhole-size: 72px"></manhole-toggle><manhole-toggle style="--manhole-size: 120px"></manhole-toggle></div>
+    <p>It plays in full once a visit, then takes half the time. A click anywhere else finishes it.</p></section>
+  <section id="use"><h2>Use it</h2><pre><code>&lt;script type="module" src="manhole-toggle.js"&gt;&lt;/script&gt;
+
+&lt;manhole-toggle&gt;&lt;/manhole-toggle&gt;</code></pre></section>
+  <section><h2>Make it yours</h2><dl>
+    <dt>liquid="slime"</dt><dd>What's down there: ink or slime. Any colour works through <code>--manhole-liquid</code>.</dd>
+    <dt>cover="vinyl"</dt><dd>A manhole cover or a record.</dd>
+    <dt>--manhole-size</dt><dd>How big it is. 44px unless you say.</dd>
+    <dt>attribute="class"</dt><dd>Switches a <code>dark</code> class on the page. Otherwise it sets <code>data-theme</code>.</dd>
+    <dt>duration="800"</dt><dd>How long the whole show takes, in milliseconds.</dd>
+    <dt>repeat="full"</dt><dd>Plays the whole show every time.</dd>
+  </dl></section>
+</main>
+<script type="module">
+/* COMPONENT */
+</script>
+<script type="module">
+  const all = document.querySelectorAll("manhole-toggle"), big = document.getElementById("big");
+  document.querySelector("form").addEventListener("change", ({ target }) => {
+    if (target.type === "radio") for (const toggle of all) toggle.setAttribute(target.name, target.value);
+  });
+  document.getElementById("speed").addEventListener("input", ({ target }) => big.setAttribute("duration", target.value));
+</script>
+</body>
+</html>

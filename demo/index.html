@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manhole toggle: a dark mode switch with something living in it</title>
+<meta name="description" content="A dark mode switch that opens like a manhole. One tag, no dependencies.">
+<script>
+  // Before anything is drawn, so the page never flashes the wrong mode.
+  try { document.documentElement.dataset.theme = localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  :root { color-scheme: light; --ground: #d6d3cb; --joint: #bdb9af; --slab: #e4e1da; --ink: #1d1c1a; --soft: #55524b; --line: #f0b400; --on-line: #1d1c1a; }
+  :root[data-theme="dark"] { color-scheme: dark; --ground: #1b1c1e; --joint: #0f1011; --slab: #27292c; --ink: #f4f1ea; --soft: #b5b1a8; --line: #ffc72e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1, h2, legend, .sign { font-family: "DIN Condensed", "Bahnschrift SemiCondensed", "Roboto Condensed", "Arial Narrow", sans-serif; font-weight: 700; line-height: 1; }
+  .street { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: linear-gradient(var(--joint) 0 3px, transparent 3px) 0 0 / 100% 168px, linear-gradient(90deg, var(--joint) 0 3px, transparent 3px) calc(50% - 1.5px) 0 / 168px 100%; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(18px, 4vw, 48px); }
+  .sign { margin: 0; font-size: 26px; }
+  a { color: inherit; text-underline-offset: 4px; }
+  .hole { position: relative; z-index: 1; display: grid; place-items: center; padding: 24px; }
+  .hole manhole-toggle { --manhole-size: min(46svh, 68vw, 400px); }
+  .kerb { background: var(--slab); border-top: 8px solid var(--line); padding: 28px clamp(18px, 4vw, 48px) 32px; display: grid; grid-template-columns: minmax(280px, 1.1fr) 2fr; gap: 28px 56px; align-items: center; }
+  h1 { margin: 0 0 10px; font-size: clamp(38px, 5vw, 60px); text-wrap: balance; }
+  .kerb p { margin: 0; color: var(--soft); max-width: 46ch; }
+  .controls { display: flex; flex-wrap: wrap; gap: 20px 36px; align-items: end; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend, .speed span { padding: 0; margin-bottom: 8px; font-size: 19px; }
+  .choices { display: flex; }
+  .choices label { cursor: pointer; }
+  .choices input { position: absolute; opacity: 0; }
+  .choices span { display: block; min-height: 46px; padding: 9px 18px; border: 2px solid var(--ink); margin-right: -2px; font-weight: 600; }
+  .choices input:checked + span { background: var(--ink); color: var(--slab); }
+  .choices input:focus-visible + span { outline: 3px solid #2f7de1; outline-offset: 3px; position: relative; }
+  .speed { display: grid; flex: 1 1 200px; max-width: 300px; }
+  .speed input { width: 100%; height: 46px; margin: 0; accent-color: var(--line); }
+  main { max-width: 1040px; margin: auto; padding: 72px clamp(18px, 4vw, 48px) 96px; display: grid; gap: 64px; }
+  h2 { font-size: 36px; margin: 0 0 14px; }
+  .sample { display: flex; align-items: center; gap: 18px; padding: 14px 20px; background: var(--slab); }
+  .sample b { margin-right: auto; }
+  .sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 44px; padding: 34px 20px 54px; }
+  pre { margin: 0; padding: 20px; overflow-x: auto; background: var(--slab); font: 15px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 12px 28px; margin: 0; }
+  dt { font: 600 15px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  dd { margin: 0; color: var(--soft); }
+  @media (max-width: 760px) { .kerb { grid-template-columns: 1fr; } dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 14px; } .hole manhole-toggle { --manhole-size: min(40svh, 62vw); } }
+</style>
+</head>
+<body>
+<section class="street">
+  <header><p class="sign">Manhole toggle</p><a href="#use">Use it</a></header>
+  <div class="hole"><manhole-toggle id="big" repeat="full"></manhole-toggle></div>
+  <div class="kerb">
+    <div><h1>Something lives under your dark mode switch</h1><p>Press the cover. Press it again before it's done and whatever got out is dragged back in.</p></div>
+    <form class="controls">
+      <fieldset><legend>What's down there</legend><div class="choices"><label><input type="radio" name="liquid" value="ink" checked><span>Ink</span></label><label><input type="radio" name="liquid" value="slime"><span>Slime</span></label></div></fieldset>
+      <fieldset><legend>Cover</legend><div class="choices"><label><input type="radio" name="cover" value="manhole" checked><span>Manhole</span></label><label><input type="radio" name="cover" value="vinyl"><span>Vinyl</span></label></div></fieldset>
+      <label class="speed"><span class="sign">Slow it down</span><input type="range" id="speed" min="1100" max="8000" step="100" value="1100"></label>
+    </form>
+  </div>
+</section>
+<main>
+  <section><h2>At its real size</h2><div class="sample"><b>Your site</b><span>Docs</span><span>Blog</span><manhole-toggle></manhole-toggle></div>
+    <div class="sizes"><manhole-toggle style="--manhole-size: 32px"></manhole-toggle><manhole-toggle></manhole-toggle><manhole-toggle style="--manhole-size: 72px"></manhole-toggle><manhole-toggle style="--manhole-size: 120px"></manhole-toggle></div>
+    <p>It plays in full once a visit, then takes half the time. A click anywhere else finishes it.</p></section>
+  <section id="use"><h2>Use it</h2><pre><code>&lt;script type="module" src="manhole-toggle.js"&gt;&lt;/script&gt;
+
+&lt;manhole-toggle&gt;&lt;/manhole-toggle&gt;</code></pre></section>
+  <section><h2>Make it yours</h2><dl>
+    <dt>liquid="slime"</dt><dd>What's down there: ink or slime. Any colour works through <code>--manhole-liquid</code>.</dd>
+    <dt>cover="vinyl"</dt><dd>A manhole cover or a record.</dd>
+    <dt>--manhole-size</dt><dd>How big it is. 44px unless you say.</dd>
+    <dt>attribute="class"</dt><dd>Switches a <code>dark</code> class on the page. Otherwise it sets <code>data-theme</code>.</dd>
+    <dt>duration="800"</dt><dd>How long the whole show takes, in milliseconds.</dd>
+    <dt>repeat="full"</dt><dd>Plays the whole show every time.</dd>
+  </dl></section>
+</main>
+<script type="module">
+var dt=Array.from({length:6},(t,e)=>`<path d="M23 7.5v2.5" transform="rotate(${e*60+30} 23 23)"/>`).join(""),z=(t,e)=>`<span class="face ${t}"><svg class="notches" viewBox="0 0 46 46">${dt}</svg><svg class="icon" viewBox="0 0 24 24">${e}</svg></span>`,O=`
+  <span class="hole"><span class="wet"></span><span class="level"></span><span class="glint"></span></span>
+  <span class="rim"></span>
+  <svg class="feelers" viewBox="0 0 44 44"><path d="M30 12C36 10 35 2 42 -1C46 -2.500 48 1 46.500 2.500C45.500 .8 43.500 .8 42 2.500C38.500 6 40 13 35 16Z"/><path d="M35 17C40 17 42 12 47 12.500C50 13 50.500 16 48.500 17C48.500 15 47 14.500 45.500 15.500C42.500 17.500 41 21 36.500 21Z"/></svg>
+  <span class="cover">${z("light",'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/>')}${z("dark",'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>')}</span>`,P=`
+  .art { position: absolute; top: 0; left: 0; width: 44px; height: 44px; transform-origin: 0 0; pointer-events: none; }
+  .art > * { position: absolute; inset: 0; border-radius: 50%; }
+  .hole {
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 60%, #060504 0 20%, #1c1712 21% 29%, #2f2720 30% 39%, #4b4035 40% 49%, #6d6051 50% 59%, #93846f 60%);
+  }
+  .rim { box-shadow: 0 0 0 2px var(--rim); }
+  .level, .wet { position: absolute; inset: 0; background: var(--liquid); clip-path: circle(0); }
+  /* A lighter copy just above the liquid, for a wet edge. */
+  .wet { top: -1px; height: 46px; background: var(--edge); }
+  .glint { position: absolute; top: 13px; left: 14px; width: 7px; height: 3px; border-radius: 50%; background: var(--glint); rotate: -28deg; opacity: 0; }
+
+  /* Both faces are there at once, so each has its own mode's colours rather than the page's. */
+  .face {
+    position: absolute; inset: -1px; display: grid; place-items: center; border-radius: 50%;
+    color: var(--mark);
+    /* Rings as a gradient: Firefox's page captures square off inset shadows on a tilted circle. */
+    background: radial-gradient(circle closest-side, var(--metal) 78%, color-mix(in srgb, var(--mark) 45%, var(--metal)) 78.5% 82%, var(--metal) 82.5% 91%, var(--mark) 91.5%);
+  }
+  .face.light { --metal: var(--manhole-cover-light, #dcd8ce); --mark: var(--manhole-mark-light, #1d1c1a); }
+  .face.dark { --metal: var(--manhole-cover-dark, #3b3a38); --mark: var(--manhole-mark-dark, #f6f1e7); clip-path: circle(0%); }
+  [data-theme="dark"] .face.dark { clip-path: circle(80%); }
+  .face > svg { grid-area: 1 / 1; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon { width: 20px; height: 20px; }
+  .notches { width: 100%; height: 100%; stroke-width: 3; }
+  /* Small, the notches only crowd the sun or moon. */
+  [data-small] .notches { display: none; }
+  [data-small] .icon { width: 27px; height: 27px; }
+
+  /* A record: grooves catching the light, and the label in the middle carries the sun or moon. */
+  [data-cover="vinyl"] .face {
+    --label: var(--manhole-label-light, #c23a1d); --on-label: #fff6ec;
+    background:
+      radial-gradient(circle, var(--label) 0 41%, transparent 42%),
+      conic-gradient(from 20deg, transparent 0 8%, rgb(255 255 255 / 22%) 13%, transparent 19% 56%, rgb(255 255 255 / 16%) 62%, transparent 69%),
+      repeating-radial-gradient(circle, #1a1918 0 1.1px, #33312e 1.2px 1.9px);
+    box-shadow: 0 0 0 .5px rgb(255 255 255 / 30%);
+    color: var(--on-label);
+  }
+  [data-cover="vinyl"] .face.dark { --label: var(--manhole-label-dark, #ff7a4d); --on-label: #1c0c05; }
+  [data-cover="vinyl"] .notches { display: none; }
+  [data-cover="vinyl"] .icon { width: 13px; height: 13px; }
+  [data-cover="vinyl"][data-small] .icon { width: 17px; height: 17px; }
+
+  .feelers { overflow: visible; fill: var(--liquid); opacity: 0; scale: 0; transform-origin: 32px 17px; }
+  .art { --liquid: var(--manhole-liquid, #060504); --edge: var(--manhole-edge, #a3947f); --glint: var(--manhole-glint, #efe6d8); --rim: var(--manhole-rim, #8d867b); }
+  .art[data-liquid="slime"] { --liquid: var(--manhole-liquid, #3f9b0b); --edge: var(--manhole-edge, #a6e34a); --glint: var(--manhole-glint, #efffc9); }
+`,D=["liquid","edge","glint","rim","cover-light","mark-light","cover-dark","mark-dark","label-light","label-dark"].map((t)=>`--manhole-${t}`);var I=44;var H=(t)=>Math.min(1,Math.max(0,t));function L(t,{width:e,length:a,delay:o,bend:i=[0,0],scatter:n=0.8},r){let c=([l,h])=>l+(h-l)*r();return Array.from({length:t},(l,h)=>({angle:(h+n*r())/t*2*Math.PI,halfWidth:c(e),length:c(a),delay:c(o),bend:c(i)}))}function U(t,e){let a=Math.abs(t-e)%(2*Math.PI);return Math.min(a,2*Math.PI-a)}var B=(t)=>`path("M${t.join("L")}Z")`;function G({x:t,y:e,rim:a,width:o,height:i,random:n=Math.random}){let r=Math.hypot(Math.max(t,o-t),Math.max(e,i-e)),c=n()*2*Math.PI,l=[...L(15,{width:[0.05,0.13],length:[0.2,0.6],delay:[0,0.2],bend:[-0.5,0.5]},n),...L(34,{width:[0.014,0.03],length:[0.06,0.24],delay:[0.05,0.45],bend:[-1.2,1.2]},n)];return Array.from({length:16},(h,f)=>B(ft({x:t,y:e,rim:a,reach:r,tendrils:l,wobble:c},f/15)))}function ft({x:t,y:e,rim:a,reach:o,tendrils:i,wobble:n},r){let c=o*1.12*r**1.9,l=i.map((h)=>({...h,grown:1-(1-H((r-h.delay)/0.6))**2,halfWidth:h.halfWidth*(1-0.6*r)}));return Array.from({length:480},(h,f)=>{let u=f/480*2*Math.PI,b=0,w=0;for(let{angle:C,halfWidth:A,length:N,bend:R,grown:s}of l){let m=U(u,C);if(m>A*8)continue;let g=N*s*Math.exp(-Math.sqrt(m*m+0.000016)/A);b+=g,w+=R*g}let p=1+0.05*Math.sin(3*u+n)*(1-r),S=a+c*p+o*b,x=u+w;return`${(t+S*Math.cos(x)).toFixed(1)} ${(e+S*Math.sin(x)).toFixed(1)}`})}function j({bold:t=!1,random:e=Math.random}={}){let a=[...L(3,{width:t?[0.26,0.42]:[0.2,0.34],length:[23,25],delay:[0.6,0.86]},e),...L(t?3:7,{width:t?[0.12,0.2]:[0.05,0.12],length:[15,25],delay:[0.25,0.7],scatter:2},e)],o=e()*2*Math.PI,i=e()<0.5?-1:1;return Array.from({length:21},(n,r)=>B(pt({strands:a,wobble:o,turn:i},r/20)))}function pt({strands:t,wobble:e,turn:a},o){let i=26*(1-o)**1.25;return Array.from({length:140},(n,r)=>{let c=r/140*2*Math.PI,l=i*(1+0.09*Math.sin(3*c+e+5*o)*Math.sin(Math.PI*o));for(let{angle:f,halfWidth:u,length:b,delay:w}of t){let p=1-H((o-w)/0.13)**0.7,S=U(c,f)/(u*(1-0.45*o));l=Math.max(l,i+(b-i)*p*Math.exp(-(S**0.85)))}let h=c+a*1.5*o*(1-Math.min(1,l/24));return`${(22+l*Math.cos(h)).toFixed(2)} ${(22+5*o+l*Math.sin(h)).toFixed(2)}`})}var M=1100,y={dark:{page:[230,790],rise:50,full:255,sink:660,gone:900},light:{page:[110,600],rise:230,full:370,sink:560,gone:900}};var mt=[850,945];var d=(t)=>t/1100,_=([t,e],a)=>d(t+(e-t)*a),K=(t,e,a)=>[{offset:d(t-1),opacity:e},{offset:d(t),opacity:a}],W=(t)=>t==="dark"?y.dark.page[1]:y.light.page[0],V=(t,e)=>{let a=t==="dark"?e:[...e].reverse();return[{offset:0,clipPath:a[0]},...a.map((o,i)=>({offset:_(y[t].page,i/(a.length-1)),clipPath:o})),{offset:1,clipPath:a.at(-1)}]},Z=(t)=>t.sort((e,a)=>e.offset-a.offset);function X(t,e){let[a,o]=y[t].page,[i,n]=t==="dark"?[0,1]:[1,0];return Z([{offset:0,opacity:i},{offset:1,opacity:n},...K(t==="dark"?a:o,i,n),...V(t,e)])}function Y(t,e){let[a,o]=y[t].page,i=t==="dark"?[{offset:0,opacity:0},...K(a,0,1),{offset:d(o),opacity:1},{offset:d(o+100),opacity:0},{offset:1,opacity:0}]:[{offset:0,opacity:0},{offset:d(a-5),opacity:1},...K(o,1,0),{offset:1,opacity:0}];return Z([...i,...V(t,e)])}function Q(t){let{page:e}=y[t],[a,o]=t==="dark"?[[0.35,0],[0.85,1]]:[[0.15,1],[0.65,0]];return[{offset:0,opacity:a[1]},...[a,o].map(([i,n])=>({offset:_(e,i),opacity:n})),{offset:1,opacity:o[1]}]}function J(t="none"){return[{offset:0,transform:t,boxShadow:"0 0 0 rgb(0 0 0 / 38%)",easing:"cubic-bezier(.3, 0, .6, 1)"},{offset:d(40),transform:"translate(-1px, -3px) rotate(-4deg) scale(1.08)",boxShadow:"0 4px 0 rgb(0 0 0 / 38%)",easing:"cubic-bezier(.3, 0, .2, 1)"},{offset:d(170),transform:"translate(-22px, 33px) rotate(-52deg)"},{offset:d(810),transform:"translate(-22px, 33px) rotate(-52deg)",easing:"cubic-bezier(.5, 0, .5, 1)"},{offset:d(985),transform:"translate(0px, -3px) rotate(3deg) scale(1.1)",boxShadow:"0 4px 0 rgb(0 0 0 / 38%)",easing:"cubic-bezier(.5, 0, 1, .6)"},{offset:d(1035),transform:"scale(.95)",boxShadow:"0 0 0 rgb(0 0 0 / 38%)",easing:"ease-out"},{offset:1,transform:"none",boxShadow:"0 0 0 rgb(0 0 0 / 38%)"}]}function tt(t){let[e,a]=t==="dark"?["circle(0%)","circle(80%)"]:["circle(80%)","circle(0%)"],[o,i]=mt;return[{offset:0,clipPath:e},{offset:d(o),clipPath:e},{offset:d(i),clipPath:a},{offset:1,clipPath:a}]}function et(t,e){let{rise:a,full:o,sink:i,gone:n}=y[t],r=(l,h)=>l.map((f,u)=>({offset:_(h,u/(l.length-1)),clipPath:f})),c=e.at(-1);return[{offset:0,clipPath:c},...r([...e].reverse(),[a,o]),...r(e,[i,n]),{offset:1,clipPath:c}]}function at(t){let{full:e,sink:a}=y[t];return[{offset:0,opacity:1},{offset:d(e-40),opacity:1},{offset:d(e+40),opacity:0.2},{offset:d(a),opacity:0.2},{offset:d(a+80),opacity:1},{offset:1,opacity:1}]}function ot(t){let{full:e,sink:a,gone:o}=y[t],i=(n)=>_([a,o],n);return[{offset:0,opacity:0,transform:"none"},{offset:d(e-60),opacity:0,transform:"none"},{offset:d(e),opacity:0.9,transform:"none"},{offset:d(a),opacity:0.9,transform:"none"},{offset:i(0.55),opacity:0.8,transform:"translate(5px, 9px) scale(.5)"},{offset:i(0.75),opacity:0,transform:"translate(6px, 12px) scale(.2)"},{offset:1,opacity:0,transform:"translate(6px, 12px) scale(.2)"}]}var v=document.documentElement,E={left:43,top:20,size:122},ut=`
+  :root[data-manhole-page] { transition: none !important; }
+  :root[data-manhole-page] :not(manhole-stage), :root[data-manhole-page] :not(manhole-stage)::before, :root[data-manhole-page] :not(manhole-stage)::after { view-transition-name: none !important; transition: none !important; }
+  :root[data-manhole-page="light"] { view-transition-name: manhole-light !important; }
+  :root[data-manhole-page="dark"] { view-transition-name: manhole-dark !important; }
+  :root[data-manhole-page]::view-transition-group(*), :root[data-manhole-page]::view-transition-image-pair(*), :root[data-manhole-page]::view-transition-old(*), :root[data-manhole-page]::view-transition-new(*) { animation: none; }
+  :root[data-manhole-page]::view-transition-old(manhole-stage) { display: none; }
+  :root[data-manhole-page]::view-transition-group(manhole-dark) { z-index: 1; background: var(--manhole-flood); }
+  :root[data-manhole-page]::view-transition-group(manhole-stage) { z-index: 2; }
+  manhole-stage { position: fixed; z-index: 2147483647; pointer-events: none; view-transition-name: manhole-stage; }
+  .manhole-solid { position: fixed; z-index: 2147483646; inset: 0; background: var(--manhole-flood); pointer-events: none; }
+`,nt=!1;function vt(){if(nt)return;let t=new CSSStyleSheet;t.replaceSync(ut),document.adoptedStyleSheets=[...document.adoptedStyleSheets,t],nt=!0}function it({host:t,art:e,from:a,rate:o,apply:i}){let n=a==="dark"?"light":"dark",r=t.getBoundingClientRect(),c=r.width/I,l={x:r.left+r.width/2,y:r.top+r.height/2,rim:r.width/2-1},h=(s=0)=>G({...l,y:l.y+s,width:innerWidth,height:innerHeight+s}),f=!0,u=!1,b=[],w=()=>f?n:a,p=(s,m,g)=>{let k=s.animate(m,{duration:M,fill:"both",pseudoElement:g});return k.playbackRate=f?o:-o,b.push(k),k};vt();let S=getComputedStyle(e.querySelector(".cover")).transform,x=bt(e,r,c);v.style.setProperty("--manhole-flood",getComputedStyle(e.querySelector(".level")).backgroundColor);function C(){let s=(g)=>x.shadowRoot.querySelector(g),m=et(n,j({bold:"small"in e.dataset}));return p(s(".level"),m),p(s(".wet"),m),p(s(".glint"),ot(n)),p(s(".rim"),at(n)),p(s(".face.dark"),tt(n)),p(s(".cover"),J(S))}async function A(){let s=document.startViewTransition(()=>{i(n),v.dataset.manholePage=n});if(s.finished.catch(()=>{}),!await s.ready.then(()=>!0,()=>!1)||u){s.skipTransition(),await s.updateCallbackDone;return}let g=v.animate({opacity:[1,1]},{duration:1,pseudoElement:"::view-transition"});g.pause();try{p(v,X(n,h(yt(x))),"::view-transition-group(manhole-dark)"),p(v,Q(n),`::view-transition-${n==="dark"?"new":"old"}(manhole-dark)`),await C().finished,i(w())}finally{g.cancel(),s.skipTransition()}await s.finished.catch(()=>{})}async function N(){let s=Object.assign(document.createElement("div"),{className:"manhole-solid"});v.append(s);let m=!0;try{p(s,Y(n,h()));let g=C(),k=a;(function ht(){if(!m)return;let q=Number(g.currentTime)>=W(n);if(k!==(q?n:a))i(k=q?n:a);requestAnimationFrame(ht)})(),await g.finished}finally{m=!1,s.remove()}}async function R(){t.toggleAttribute("performing",!0),v.dataset.manholePage=a,v.append(x);try{await(document.startViewTransition?A():N())}catch(s){console.warn("manhole-toggle: the mode changed without its effect.",s)}finally{u=!0,i(w());for(let s of b)s.cancel();x.remove(),v.style.removeProperty("--manhole-flood"),delete v.dataset.manholePage,t.toggleAttribute("performing",!1)}}return{done:R(),reverse(){f=!f;for(let s of b)s.playbackRate=f?o:-o;return w()},finish(){u=!0;for(let s of b)s.finish()}}}function bt(t,e,a){let o=document.createElement("manhole-stage");Object.assign(o.style,{left:`${e.left-E.left*a}px`,top:`${e.top-E.top*a}px`,width:`${E.size*a}px`,height:`${E.size*a}px`}),o.ariaHidden="true";let i=getComputedStyle(t),n=o.attachShadow({mode:"open"});n.innerHTML=`<div class="art">${O}</div>`;let r=new CSSStyleSheet;r.replaceSync(P),n.adoptedStyleSheets=[r];let c=n.firstElementChild;Object.assign(c.dataset,t.dataset);for(let l of D){let h=i.getPropertyValue(l);if(h)c.style.setProperty(l,h)}return Object.assign(c.style,{left:`${E.left*a}px`,top:`${E.top*a}px`,transform:`scale(${a})`}),o}function yt(t){let{transform:e}=getComputedStyle(v,"::view-transition-group(manhole-stage)");return new DOMMatrix(e).f-t.getBoundingClientRect().top}var wt=550,xt=60,st="manhole-toggle.seen",T=document.documentElement,F=matchMedia("(prefers-color-scheme: dark)"),St=matchMedia("(prefers-reduced-motion: reduce)");function rt(t,e){try{return window[t].getItem(e)}catch{return null}}function lt(t,e,a){try{window[t].setItem(e,a)}catch(o){console.warn("manhole-toggle: could not remember that.",o)}}var kt=`
+  :host { display: inline-block; width: var(--manhole-size, 44px); height: var(--manhole-size, 44px); flex: none; vertical-align: middle; }
+  :host([hidden]) { display: none; }
+  button { position: relative; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible { outline: 3px solid var(--manhole-focus, #2f7de1); outline-offset: 5px; }
+  .cover { transition: transform 260ms cubic-bezier(.2, .8, .3, 1.2); }
+  .feelers { transition: scale 200ms ease-in, opacity 0s 200ms; }
+  /* Ajar under the pointer, with something feeling its way out. */
+  @media (hover: hover) {
+    button:hover .cover { transform: translate(-5px, 5px) rotate(-14deg); }
+    button:hover .feelers { scale: 1; opacity: 1; transition: scale 420ms 120ms cubic-bezier(.2, .8, .3, 1.3), opacity 0s 120ms; animation: feel 1.5s 540ms ease-in-out infinite alternate; }
+  }
+  button:focus-visible .cover { transform: translate(-5px, 5px) rotate(-14deg); }
+  button:focus-visible .feelers { scale: 1; opacity: 1; }
+  @keyframes feel { from { rotate: 0deg; } 40% { rotate: 9deg; } to { rotate: -7deg; } }
+  @media (prefers-reduced-motion: reduce) { .cover, .feelers { transition: none !important; animation: none !important; } }
+  /* Its copy is performing. */
+  :host([performing]) .art { visibility: hidden; }
+  ${P}
+`;class ct extends HTMLElement{static observedAttributes=["label","liquid","cover"];#o;#a;#t=null;#e="light";#f=new ResizeObserver(()=>this.#x());#p=new MutationObserver(()=>this.#w());constructor(){super();let t=this.attachShadow({mode:"open"});t.innerHTML=`<button type="button" role="switch"><div class="art" aria-hidden="true">${O}</div></button>`;let e=new CSSStyleSheet;e.replaceSync(kt),t.adoptedStyleSheets=[e],this.#o=t.firstElementChild,this.#a=this.#o.firstElementChild,this.#o.addEventListener("click",()=>this.toggle())}get theme(){return this.#e}set theme(t){this.#t?.finish(),this.#l(t==="dark"?"dark":"light"),this.#s(this.#e)}connectedCallback(){this.attributeChangedCallback(),this.#f.observe(this),this.#p.observe(T,{attributes:!0,attributeFilter:[this.#n]}),F.addEventListener("change",this.#g),addEventListener("storage",this.#u);let t=this.#d()??this.#h()??this.#c();if(this.#i(t),this.#d()!==t)this.#s(t)}disconnectedCallback(){this.#t?.finish(),this.#f.disconnect(),this.#p.disconnect(),F.removeEventListener("change",this.#g),removeEventListener("storage",this.#u)}attributeChangedCallback(){this.#o.setAttribute("aria-label",this.getAttribute("label")??"Dark mode"),this.#a.dataset.liquid=this.getAttribute("liquid")??"ink",this.#a.dataset.cover=this.getAttribute("cover")??"manhole"}toggle(){if(this.#t)return this.#l(this.#t.reverse());let t=this.#e;if(this.#l(t==="dark"?"light":"dark"),St.matches||document.hidden||!this.checkVisibility())return this.#s(this.#e);this.#b(t)}async#b(t){this.#t=it({host:this,art:this.#a,from:t,rate:M/this.#y(),apply:(e)=>this.#s(e)}),lt("sessionStorage",st,"1"),addEventListener("click",this.#m,!0),await this.#t.done,removeEventListener("click",this.#m,!0),this.#t=null,this.#i(this.#e)}#m=(t)=>{if(t.target!==T)return;let e=this.getBoundingClientRect();if(Math.hypot(t.clientX-e.left-e.width/2,t.clientY-e.top-e.height/2)<=Math.max(e.width/2,22))this.toggle();else this.#t.finish()};#y(){let t=Number(this.getAttribute("duration")),e=t>0?t:M;return rt("sessionStorage",st)&&this.getAttribute("repeat")!=="full"?e*(wt/M):e}#l(t){if(this.#e=t,this.#o.setAttribute("aria-checked",String(t==="dark")),this.#r)lt("localStorage",this.#r,t);this.dispatchEvent(new CustomEvent("themechange",{bubbles:!0,detail:{theme:t}}))}#i(t){this.#e=t,this.#a.dataset.theme=t,this.#o.setAttribute("aria-checked",String(t==="dark"))}#s(t){if(this.#n==="class")T.classList.toggle("dark",t==="dark");else T.setAttribute(this.#n,t);if(!this.#t)this.#i(t)}#w(){let t=this.#d()??(this.#n==="class"?"light":null);if(!this.#t&&t&&t!==this.#e)this.#i(t)}#g=()=>{if(!this.#h())this.#v(this.#c())};#u=(t)=>{if(t.key&&t.key===this.#r)this.#v(this.#h()??this.#c())};#v(t){this.#t?.finish(),this.#i(t),this.#s(t)}get#n(){return this.getAttribute("attribute")??"data-theme"}get#r(){return this.getAttribute("storage-key")??"theme"}#c(){return F.matches?"dark":"light"}#h(){let t=this.#r&&rt("localStorage",this.#r);return t==="dark"||t==="light"?t:null}#d(){if(this.#n==="class")return T.classList.contains("dark")?"dark":null;let t=T.getAttribute(this.#n);return t==="dark"||t==="light"?t:null}#x(){this.#a.style.transform=`scale(${this.offsetWidth/I})`,this.#a.toggleAttribute("data-small",this.offsetWidth<xt)}}if(!customElements.get("manhole-toggle"))customElements.define("manhole-toggle",ct);export{ct as ManholeToggle};
+
+</script>
+<script type="module">
+  const all = document.querySelectorAll("manhole-toggle"), big = document.getElementById("big");
+  document.querySelector("form").addEventListener("change", ({ target }) => {
+    if (target.type === "radio") for (const toggle of all) toggle.setAttribute(target.name, target.value);
+  });
+  document.getElementById("speed").addEventListener("input", ({ target }) => big.setAttribute("duration", target.value));
+</script>
+</body>
+</html>

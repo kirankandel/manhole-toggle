@@ -1,0 +1,18 @@
+{
+  "name": "manhole-toggle",
+  "version": "0.1.0",
+  "description": "A dark mode switch that opens like a manhole: the cover slides off, black liquid climbs out and leaves the dark page behind it.",
+  "type": "module",
+  "main": "dist/manhole-toggle.js",
+  "types": "src/index.d.ts",
+  "exports": { ".": { "types": "./src/index.d.ts", "default": "./dist/manhole-toggle.js" } },
+  "files": ["dist", "src/index.d.ts"],
+  "sideEffects": true,
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "test": "bun test test/shapes.test.ts test/timeline.test.ts",
+    "test:browsers": "bun scripts/build.ts && bun test/browsers.ts"
+  },
+  "keywords": ["dark-mode", "theme-toggle", "web-component", "view-transitions", "animation"],
+  "license": "MIT"
+}

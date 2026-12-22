@@ -1,0 +1,211 @@
+// <manhole-toggle>: the dark mode switch itself. It follows whatever sets the page's mode, remembers
+// what's chosen, and hands the show to effect.js.
+import { ART, ART_CSS } from "./art.js";
+import { startEffect } from "./effect.js";
+import { UNIT } from "./shapes.js";
+import { TOTAL_MS } from "./timeline.js";
+
+const QUICK_MS = 550;
+// Below this, thin strands and fine marks can't be made out.
+const SMALL_PX = 60;
+const SEEN_KEY = "manhole-toggle.seen";
+
+const root = document.documentElement;
+const deviceDark = matchMedia("(prefers-color-scheme: dark)");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+// Storage can be blocked; the switch still works, it just doesn't remember.
+function read(store, key) {
+  try {
+    return window[store].getItem(key);
+  } catch {
+    return null;
+  }
+}
+function write(store, key, value) {
+  try {
+    window[store].setItem(key, value);
+  } catch (error) {
+    console.warn("manhole-toggle: could not remember that.", error);
+  }
+}
+
+const CSS = `
+  :host { display: inline-block; width: var(--manhole-size, 44px); height: var(--manhole-size, 44px); flex: none; vertical-align: middle; }
+  :host([hidden]) { display: none; }
+  button { position: relative; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible { outline: 3px solid var(--manhole-focus, #2f7de1); outline-offset: 5px; }
+  .cover { transition: transform 260ms cubic-bezier(.2, .8, .3, 1.2); }
+  .feelers { transition: scale 200ms ease-in, opacity 0s 200ms; }
+  /* Ajar under the pointer, with something feeling its way out. */
+  @media (hover: hover) {
+    button:hover .cover { transform: translate(-5px, 5px) rotate(-14deg); }
+    button:hover .feelers { scale: 1; opacity: 1; transition: scale 420ms 120ms cubic-bezier(.2, .8, .3, 1.3), opacity 0s 120ms; animation: feel 1.5s 540ms ease-in-out infinite alternate; }
+  }
+  button:focus-visible .cover { transform: translate(-5px, 5px) rotate(-14deg); }
+  button:focus-visible .feelers { scale: 1; opacity: 1; }
+  @keyframes feel { from { rotate: 0deg; } 40% { rotate: 9deg; } to { rotate: -7deg; } }
+  @media (prefers-reduced-motion: reduce) { .cover, .feelers { transition: none !important; animation: none !important; } }
+  /* Its copy is performing. */
+  :host([performing]) .art { visibility: hidden; }
+  ${ART_CSS}
+`;
+
+export class ManholeToggle extends HTMLElement {
+  static observedAttributes = ["label", "liquid", "cover"];
+
+  #button;
+  #art;
+  #effect = null;
+  // Where the page is heading, which during the effect may not be what it shows yet.
+  #theme = "light";
+  #resize = new ResizeObserver(() => this.#fit());
+  #pageChanges = new MutationObserver(() => this.#follow());
+
+  constructor() {
+    super();
+    const shadow = this.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button type="button" role="switch"><div class="art" aria-hidden="true">${ART}</div></button>`;
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(CSS);
+    shadow.adoptedStyleSheets = [sheet];
+    this.#button = shadow.firstElementChild;
+    this.#art = this.#button.firstElementChild;
+    this.#button.addEventListener("click", () => this.toggle());
+  }
+
+  /** "light" or "dark". Setting it changes the page at once, without the effect. */
+  get theme() {
+    return this.#theme;
+  }
+  set theme(theme) {
+    this.#effect?.finish();
+    this.#choose(theme === "dark" ? "dark" : "light");
+    this.#apply(this.#theme);
+  }
+
+  connectedCallback() {
+    this.attributeChangedCallback();
+    this.#resize.observe(this);
+    this.#pageChanges.observe(root, { attributes: true, attributeFilter: [this.#attribute] });
+    deviceDark.addEventListener("change", this.#followDevice);
+    addEventListener("storage", this.#followStorage);
+    const theme = this.#pageTheme() ?? this.#saved() ?? this.#deviceTheme();
+    this.#show(theme);
+    if (this.#pageTheme() !== theme) this.#apply(theme);
+  }
+
+  disconnectedCallback() {
+    this.#effect?.finish();
+    this.#resize.disconnect();
+    this.#pageChanges.disconnect();
+    deviceDark.removeEventListener("change", this.#followDevice);
+    removeEventListener("storage", this.#followStorage);
+  }
+
+  attributeChangedCallback() {
+    this.#button.setAttribute("aria-label", this.getAttribute("label") ?? "Dark mode");
+    this.#art.dataset.liquid = this.getAttribute("liquid") ?? "ink";
+    this.#art.dataset.cover = this.getAttribute("cover") ?? "manhole";
+  }
+
+  /** Changes the mode with the effect. During the effect, turns it round instead. */
+  toggle() {
+    if (this.#effect) return this.#choose(this.#effect.reverse());
+    const from = this.#theme;
+    this.#choose(from === "dark" ? "light" : "dark");
+    if (reducedMotion.matches || document.hidden || !this.checkVisibility()) return this.#apply(this.#theme);
+    this.#perform(from);
+  }
+
+  async #perform(from) {
+    this.#effect = startEffect({ host: this, art: this.#art, from, rate: TOTAL_MS / this.#duration(), apply: (theme) => this.#apply(theme) });
+    write("sessionStorage", SEEN_KEY, "1");
+    addEventListener("click", this.#clickDuringEffect, true);
+    await this.#effect.done;
+    removeEventListener("click", this.#clickDuringEffect, true);
+    this.#effect = null;
+    this.#show(this.#theme);
+  }
+
+  // The page's picture covers the page, so clicks land on the root. On the switch, one turns the
+  // effect round; anywhere else it ends it, to give the page back.
+  #clickDuringEffect = (event) => {
+    if (event.target !== root) return;
+    const box = this.getBoundingClientRect();
+    const away = Math.hypot(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
+    if (away <= Math.max(box.width / 2, 22)) this.toggle();
+    else this.#effect.finish();
+  };
+
+  // The whole show once a visit, then a quicker one, unless the page asks for something else.
+  #duration() {
+    const asked = Number(this.getAttribute("duration"));
+    const full = asked > 0 ? asked : TOTAL_MS;
+    return read("sessionStorage", SEEN_KEY) && this.getAttribute("repeat") !== "full" ? full * (QUICK_MS / TOTAL_MS) : full;
+  }
+
+  #choose(theme) {
+    this.#theme = theme;
+    this.#button.setAttribute("aria-checked", String(theme === "dark"));
+    if (this.#storageKey) write("localStorage", this.#storageKey, theme);
+    this.dispatchEvent(new CustomEvent("themechange", { bubbles: true, detail: { theme } }));
+  }
+
+  #show(theme) {
+    this.#theme = theme;
+    this.#art.dataset.theme = theme;
+    this.#button.setAttribute("aria-checked", String(theme === "dark"));
+  }
+
+  #apply(theme) {
+    if (this.#attribute === "class") root.classList.toggle("dark", theme === "dark");
+    else root.setAttribute(this.#attribute, theme);
+    if (!this.#effect) this.#show(theme);
+  }
+
+  // Something else changed the page's mode.
+  #follow() {
+    const theme = this.#pageTheme() ?? (this.#attribute === "class" ? "light" : null);
+    if (!this.#effect && theme && theme !== this.#theme) this.#show(theme);
+  }
+
+  #followDevice = () => {
+    if (!this.#saved()) this.#moveTo(this.#deviceTheme());
+  };
+  #followStorage = (event) => {
+    if (event.key && event.key === this.#storageKey) this.#moveTo(this.#saved() ?? this.#deviceTheme());
+  };
+  #moveTo(theme) {
+    this.#effect?.finish();
+    this.#show(theme);
+    this.#apply(theme);
+  }
+
+  get #attribute() {
+    return this.getAttribute("attribute") ?? "data-theme";
+  }
+  get #storageKey() {
+    return this.getAttribute("storage-key") ?? "theme";
+  }
+  #deviceTheme() {
+    return deviceDark.matches ? "dark" : "light";
+  }
+  #saved() {
+    const saved = this.#storageKey && read("localStorage", this.#storageKey);
+    return saved === "dark" || saved === "light" ? saved : null;
+  }
+  #pageTheme() {
+    // Without the class a page may be light, or not have decided yet.
+    if (this.#attribute === "class") return root.classList.contains("dark") ? "dark" : null;
+    const theme = root.getAttribute(this.#attribute);
+    return theme === "dark" || theme === "light" ? theme : null;
+  }
+
+  #fit() {
+    this.#art.style.transform = `scale(${this.offsetWidth / UNIT})`;
+    this.#art.toggleAttribute("data-small", this.offsetWidth < SMALL_PX);
+  }
+}
+
+if (!customElements.get("manhole-toggle")) customElements.define("manhole-toggle", ManholeToggle);
