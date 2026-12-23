@@ -5,7 +5,8 @@ import { ART, ART_CSS, COLOURS } from "./art.js";
 import { floodFrames, sinkFrames, UNIT } from "./shapes.js";
 import * as timeline from "./timeline.js";
 
-const root = document.documentElement;
+// Missing on a server, where this is only imported.
+const root = globalThis.document?.documentElement;
 // The performing copy's box, in units around the hole: wide enough for the cover lying beside it,
 // since only what's inside the box is sure to be in the transition's picture.
 const STAGE = { left: 43, top: 20, size: 122 };

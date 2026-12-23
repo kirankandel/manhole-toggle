@@ -10,7 +10,7 @@
   "sideEffects": true,
   "scripts": {
     "build": "bun scripts/build.ts",
-    "test": "bun test test/shapes.test.ts test/timeline.test.ts",
+    "test": "bun test test/shapes.test.ts test/timeline.test.ts test/server.test.ts",
     "test:browsers": "bun scripts/build.ts && bun test/browsers.ts"
   },
   "keywords": ["dark-mode", "theme-toggle", "web-component", "view-transitions", "animation"],

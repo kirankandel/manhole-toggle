@@ -61,6 +61,12 @@ export const ART_CSS = `
   .feelers { overflow: visible; fill: var(--liquid); opacity: 0; scale: 0; transform-origin: 32px 17px; }
   .art { --liquid: var(--manhole-liquid, #060504); --edge: var(--manhole-edge, #a3947f); --glint: var(--manhole-glint, #efe6d8); --rim: var(--manhole-rim, #8d867b); }
   .art[data-liquid="slime"] { --liquid: var(--manhole-liquid, #3f9b0b); --edge: var(--manhole-edge, #a6e34a); --glint: var(--manhole-glint, #efffc9); }
+
+  /* High contrast drops gradients and shadows. Without a solid face, the sun would show through the moon. */
+  @media (forced-colors: active) {
+    .art[data-cover] .face { box-sizing: border-box; border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; }
+    .rim { box-sizing: border-box; border: 1px solid ButtonText; }
+  }
 `;
 
 /** What a page can set to recolour the switch. */

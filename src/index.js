@@ -10,9 +10,10 @@ const QUICK_MS = 550;
 const SMALL_PX = 60;
 const SEEN_KEY = "manhole-toggle.seen";
 
-const root = document.documentElement;
-const deviceDark = matchMedia("(prefers-color-scheme: dark)");
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// Sites that render on a server import this there too, where there's no page and nothing to define.
+const root = globalThis.document?.documentElement;
+const deviceDark = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 
 // Storage can be blocked; the switch still works, it just doesn't remember.
 function read(store, key) {
@@ -51,7 +52,7 @@ const CSS = `
   ${ART_CSS}
 `;
 
-export class ManholeToggle extends HTMLElement {
+export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
   static observedAttributes = ["label", "liquid", "cover"];
 
   #button;
@@ -78,9 +79,10 @@ export class ManholeToggle extends HTMLElement {
   get theme() {
     return this.#theme;
   }
-  set theme(theme) {
-    this.#effect?.finish();
-    this.#choose(theme === "dark" ? "dark" : "light");
+  set theme(value) {
+    const theme = value === "dark" ? "dark" : "light";
+    this.#finishOn(theme);
+    this.#choose(theme);
     this.#apply(this.#theme);
   }
 
@@ -126,6 +128,13 @@ export class ManholeToggle extends HTMLElement {
     removeEventListener("click", this.#clickDuringEffect, true);
     this.#effect = null;
     this.#show(this.#theme);
+  }
+
+  // The effect sets the page's mode once more as it ends, so it has to be heading for the right one.
+  #finishOn(theme) {
+    if (!this.#effect) return;
+    if (theme !== this.#theme) this.#effect.reverse();
+    this.#effect.finish();
   }
 
   // The page's picture covers the page, so clicks land on the root. On the switch, one turns the
@@ -177,7 +186,7 @@ export class ManholeToggle extends HTMLElement {
     if (event.key && event.key === this.#storageKey) this.#moveTo(this.#saved() ?? this.#deviceTheme());
   };
   #moveTo(theme) {
-    this.#effect?.finish();
+    this.#finishOn(theme);
     this.#show(theme);
     this.#apply(theme);
   }
@@ -208,4 +217,4 @@ export class ManholeToggle extends HTMLElement {
   }
 }
 
-if (!customElements.get("manhole-toggle")) customElements.define("manhole-toggle", ManholeToggle);
+if (globalThis.customElements && !customElements.get("manhole-toggle")) customElements.define("manhole-toggle", ManholeToggle);

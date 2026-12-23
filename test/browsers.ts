@@ -121,6 +121,13 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     check("two calls in a row end where they began", (await state()) === LIGHT, await state());
     await page.ev(`(document.getElementById("big").theme="dark", 1)`);
     check("setting theme changes the page at once", (await state()) === DARK, await state());
+    await page.ev(`(document.getElementById("big").theme="light", 1)`);
+    await page.click(...spot); await started(); await page.ev(`(document.getElementById("big").theme="light", 1)`); await settled();
+    check("setting theme back during the effect wins", (await state()) === LIGHT, await state());
+    await page.click(...spot); await started(); await page.ev(`(localStorage.setItem("theme", "light"), dispatchEvent(new StorageEvent("storage", { key: "theme", newValue: "light" })))`); await settled();
+    check("so does a choice made in another tab", (await state()) === LIGHT, await state());
+    await page.click(...spot); await started(); await page.ev(`(document.getElementById("big").theme="dark", 1)`); await settled();
+    check("setting the theme it's already heading for ends there", (await state()) === DARK, await state());
     await page.ev(`(document.documentElement.dataset.theme="light", 1)`); await Bun.sleep(50);
     check("every switch follows when the site changes the mode itself", (await page.ev(`[...document.querySelectorAll("manhole-toggle")].every(t=>t.theme==="light")`)) === true);
 

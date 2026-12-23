@@ -2,7 +2,9 @@
 
 A dark mode switch that opens like a manhole. The cover slides off, black liquid climbs out and floods the page, and the dark page surfaces through it. Going back to light, it's all dragged down the hole again.
 
-Open `demo/index.html` to try it.
+[![The cover slides off, black liquid floods the page and leaves it dark, then drains back down the hole.](demo/demo.gif)](https://kirankandel.github.io/manhole-toggle/demo/)
+
+[Try it live](https://kirankandel.github.io/manhole-toggle/demo/), or open `demo/index.html`.
 
 ## Use it
 
@@ -27,10 +29,22 @@ To stop a saved dark page flashing light while it loads, put this in the `<head>
 
 ```html
 <script>
-  document.documentElement.dataset.theme =
-    localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  {
+    let theme;
+    try { theme = localStorage.getItem("theme"); } catch { /* Storage is blocked: use the device's setting. */ }
+    theme ??= matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+  }
 </script>
 ```
+
+With `attribute="class"`, as for Tailwind, replace the `dataset.theme` line with this:
+
+```js
+document.documentElement.classList.toggle("dark", theme === "dark");
+```
+
+If you set `storage-key`, use the same key here.
 
 ## Options
 
@@ -50,7 +64,7 @@ From JavaScript: `toggle()` plays the effect, setting `theme` changes the page a
 
 ## Good to know
 
-- Clicking it again midway turns the effect round. Clicking anywhere else ends it.
+- Clicking it again midway turns the effect round. Clicking anywhere else ends it, except in browsers without view transitions, where the click goes to your page as usual.
 - With reduced motion, the page just changes.
 - It uses view transitions. Browsers without them get a version where solid colour hides the change.
 - While it runs, your page's own `view-transition-name`s and CSS transitions are paused.
