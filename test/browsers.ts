@@ -9,7 +9,11 @@ const PICTURES = process.argv[2];
 const PAGE = await Bun.file(join(import.meta.dir, "../demo/index.html")).text();
 // A site with its own colour fades and its own named part, which mustn't rise above the liquid.
 const BUSY = PAGE.replace("</style>", "body, main, .kerb { transition: background-color .4s, color .4s; } .kerb { view-transition-name: their-header; } </style>");
-const server = Bun.serve({ port: 0, fetch: (request) => new Response(new URL(request.url).pathname === "/busy" ? BUSY : PAGE, { headers: { "content-type": "text/html" } }) });
+// A site that sets the mode before the component has loaded.
+const EARLY = PAGE.replace('<div class="kerb">', '<script>document.getElementById("big").theme = "dark"</script><div class="kerb">');
+const UNREADY = EARLY.replace('.theme = "dark"</script>', ".theme = undefined</script>");
+const PAGES: Record<string, string> = { "/busy": BUSY, "/early": EARLY, "/unready": UNREADY };
+const server = Bun.serve({ port: 0, fetch: (request) => new Response(PAGES[new URL(request.url).pathname] ?? PAGE, { headers: { "content-type": "text/html" } }) });
 
 interface Page {
   ev: (code: string) => Promise<any>;
@@ -19,7 +23,9 @@ interface Page {
   picture: () => Promise<string>;
   size: (width: number, height: number) => Promise<void>;
   enter: () => Promise<void>;
+  tab: () => Promise<void>;
   reduceMotion?: (reduce: boolean) => Promise<void>;
+  deviceDark?: (dark: boolean) => Promise<void>;
   close: () => void;
 }
 
@@ -54,7 +60,9 @@ async function chrome(withoutTransitions = false): Promise<Page> {
     picture: async () => (await send("Page.captureScreenshot", { format: "png" })).data,
     size: async (width, height) => { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); },
     enter: async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); },
+    tab: async () => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); },
     reduceMotion: async (reduce) => { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] }); },
+    deviceDark: async (dark) => { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] }); },
     close: () => proc.kill(),
   };
 }
@@ -76,6 +84,7 @@ async function firefox(): Promise<Page> {
     picture: async () => (await send("browsingContext.captureScreenshot", { context })).data,
     size: async (width, height) => { await send("browsingContext.setViewport", { context, viewport: { width, height } }); },
     enter: async () => { await send("input.performActions", { context, actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value: "\uE007" }, { type: "keyUp", value: "\uE007" }] }] }); },
+    tab: async () => { await send("input.performActions", { context, actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value: "\uE004" }, { type: "keyUp", value: "\uE004" }] }] }); },
     close: () => proc.kill(),
   };
 }
@@ -134,7 +143,7 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     const midway = async (code: string, ms?: number) => {
       await page.ev(`(document.getElementById("big").theme="light", 1)`); await settled();
       await page.click(...spot); await started();
-      if (ms) { await hold(ms); await Bun.sleep(100); }
+      if (ms) { await hold(ms); await retry(async () => { if ((await page.ev(`document.documentElement.dataset.theme`)) !== "dark") throw new Error("the page never went dark"); }); }
       await page.ev(`(()=>{const big=document.getElementById("big"),other=[...document.querySelectorAll("manhole-toggle")].find(t=>t!==big);${code};return 1})()`);
       await settled(); await Bun.sleep(50);
       return state();
@@ -193,7 +202,70 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     await page.ev(`(document.getElementById("big").shadowRoot.querySelector("button").focus(), 1)`);
     await page.enter(); await settled();
     check("the Enter key works it", (await state()) === DARK, await state());
+    await page.ev(`(document.querySelector("header a").focus(), 1)`); await page.tab();
+    const ring = await page.ev(`(()=>{const button=document.getElementById("big").shadowRoot.querySelector("button");const ring=getComputedStyle(button,"::after");return {style:ring.outlineStyle,clear:-parseFloat(ring.top)+parseFloat(ring.outlineOffset)-button.offsetWidth*2/44}})()`);
+    check("the focus ring clears the rim on a large switch", ring.style === "solid" && ring.clear >= 2, ring);
     await page.ev(`(document.getElementById("big").theme="light", 1)`);
+
+    await page.ev(`(document.getElementById("big").theme="dark", 1)`); await Bun.sleep(50);
+    await page.ev(`(document.documentElement.removeAttribute("data-theme"), 1)`); await Bun.sleep(50);
+    check("it follows when the site drops the attribute", (await page.ev(`document.getElementById("big").theme`)) === "light");
+    await page.ev(`(()=>{document.getElementById("big").theme="dark";localStorage.clear();dispatchEvent(new StorageEvent("storage",{key:null,storageArea:localStorage}));return 1})()`); await Bun.sleep(50);
+    check("with storage cleared in another tab, it goes back to the device's mode", (await state()) === "light light false  0 false", await state());
+    await page.ev(`(document.adoptedStyleSheets=[], document.getElementById("big").toggle(), 1)`); await started();
+    const placed = await page.ev(`getComputedStyle(document.querySelector("manhole-stage")).position`); await settled();
+    check("the effect survives a site replacing its stylesheets", placed === "fixed", placed);
+    await page.ev(`(()=>{document.documentElement.classList.remove("dark");document.getElementById("big").theme="light";${extra("data-mode", 1)}x.setAttribute("attribute","class");document.documentElement.classList.add("dark");return 1})()`); await Bun.sleep(50);
+    const rewired = await page.ev(`document.querySelector(".extra").theme`); await dropExtra(); await page.ev(`(document.documentElement.classList.remove("dark"), 1)`);
+    check("it follows the new attribute when that's changed later", rewired === "dark", rewired);
+    await page.ev(`(()=>{${extra("class", 1)}x.theme="dark";return 1})()`); await Bun.sleep(50);
+    await page.ev(`(document.documentElement.classList.remove("dark"), 1)`); await Bun.sleep(50);
+    await page.ev(`(()=>{const x=document.querySelector(".extra");x.parentNode.append(x);return 1})()`); await Bun.sleep(50);
+    const returned = await page.ev(`document.querySelector(".extra").theme+" "+document.documentElement.classList.contains("dark")`); await dropExtra();
+    check("a choice that wasn't saved doesn't come back after the site changes the mode", returned === "light false", returned);
+    await page.ev(`(()=>{const big=document.getElementById("big"),tell=()=>dispatchEvent(new StorageEvent("storage",{key:"theme",storageArea:localStorage}));localStorage.clear();const {setItem}=Storage.prototype;Storage.prototype.setItem=()=>{throw new Error("full")};big.theme="dark";Storage.prototype.setItem=setItem;localStorage.setItem("theme","light");tell();localStorage.clear();tell();return 1})()`); await Bun.sleep(50);
+    check("nor after another tab's choice", (await state()) === "light light false  0 false", await state());
+    await page.ev(`(document.getElementById("big").theme="light", 1)`);
+    if (!transitions) {
+      await page.click(...spot); await started(); await hold(300); await page.size(1400, 900); await Bun.sleep(200);
+      check("resizing the window ends the effect", (await state()) === DARK, await state());
+      await page.size(1280, 860);
+    }
+    if (page.deviceDark) {
+      const fresh = async () => { await page.deviceDark!(false); await page.ev(`(localStorage.clear(), 1)`); await page.go(`http://127.0.0.1:${server.port}/`); };
+      const shown = () => page.ev(`document.documentElement.dataset.theme`);
+      await fresh(); await page.deviceDark(true); await Bun.sleep(100);
+      check("it follows the device until someone chooses", (await shown()) === "dark", await shown());
+      await fresh(); await page.ev(`(()=>{for(const t of document.querySelectorAll("manhole-toggle"))t.setAttribute("storage-key","");document.getElementById("big").theme="light";return 1})()`);
+      await page.deviceDark(true); await Bun.sleep(100);
+      check("but not after a choice, even one that isn't remembered", (await shown()) === "light", await shown());
+      await fresh(); await page.ev(`(document.getElementById("big").theme="light", localStorage.clear(), 1)`); await page.deviceDark(true); await Bun.sleep(100);
+      check("it follows the device again once the site forgets the choice", (await shown()) === "dark", await shown());
+      await page.go(`http://127.0.0.1:${server.port}/`); await page.ev(`(document.getElementById("big").theme="dark", 1)`); await page.deviceDark(false);
+      await page.ev(`(document.documentElement.removeAttribute("data-theme"), 1)`); await page.go(`http://127.0.0.1:${server.port}/`);
+      await page.ev(`(()=>{${extra("data-theme", 1)}return 1})()`); await Bun.sleep(50);
+      check("a switch that doesn't remember leaves another's saved choice alone", (await shown()) === "dark", await shown());
+      await fresh(); await page.deviceDark(true); await Bun.sleep(100);
+      await page.ev(`(document.querySelector("manhole-toggle").remove(), 1)`); await page.deviceDark(false); await Bun.sleep(100);
+      check("the other switches still follow the device once the first is gone", (await shown()) === "light", await shown());
+      await fresh(); await page.ev(`(()=>{document.documentElement.setAttribute("data-given","light");${extra("data-own", 1)}x.parentNode.append(x);const given=x.cloneNode();given.setAttribute("attribute","data-given");document.body.append(given);return 1})()`);
+      await page.deviceDark(true); await Bun.sleep(100);
+      const followed = await page.ev(`document.documentElement.dataset.own+" "+document.documentElement.dataset.given`);
+      check("without remembering, it follows after being moved, or when the page began with the device's mode", followed === "dark dark", followed);
+      await fresh(); await page.ev(`(()=>{${extra("class", 2)}x.theme="light";y.setAttribute("attribute","data-mode");y.theme="dark";y.setAttribute("attribute","class");return 1})()`); await Bun.sleep(50);
+      const joined = await page.ev(`document.documentElement.classList.contains("dark")`); await page.deviceDark(true); await Bun.sleep(100);
+      const kept = await page.ev(`document.documentElement.classList.contains("dark")`);
+      check("a switch moved to another attribute respects what was chosen there", !joined && !kept, [joined, kept]);
+      await fresh();
+    }
+    await page.ev(`(localStorage.clear(), 1)`); await page.go(`http://127.0.0.1:${server.port}/early`);
+    const early = await state(); await page.ev(`(document.getElementById("big").theme="light", 1)`);
+    check("a theme set before it loads counts, and can be set again", early === DARK && (await state()) === LIGHT, [early, await state()]);
+
+    await page.ev(`(document.getElementById("big").theme="dark", 1)`); await page.go(`http://127.0.0.1:${server.port}/unready`);
+    check("a theme that isn't ready before it loads leaves the saved one alone", (await state()) === DARK, await state());
+    await page.ev(`(()=>{const all=[...document.querySelectorAll("manhole-toggle")].map(t=>[t,t.parentNode]);all.forEach(([t])=>t.remove());document.documentElement.removeAttribute("data-theme");all.forEach(([t,parent])=>parent.append(t));return 1})()`); await Bun.sleep(50);
+    check("a saved choice survives the site rebuilding the page", (await state()) === DARK, await state());
 
     await page.go(`http://127.0.0.1:${server.port}/busy`);
     await page.click(...spot); await started(); await hold(800);

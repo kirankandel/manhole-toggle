@@ -18,6 +18,8 @@ const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)"
 // The switch whose effect is running. The page is shared, so there's only ever one.
 let performer = null;
 const switches = new Set();
+// What was chosen for each attribute when storage couldn't keep it, or wasn't asked to.
+const unsaved = new Map();
 
 // Storage can be blocked; the switch still works, it just doesn't remember.
 function read(store, key) {
@@ -30,8 +32,10 @@ function read(store, key) {
 function write(store, key, value) {
   try {
     window[store].setItem(key, value);
+    return true;
   } catch (error) {
     console.warn("manhole-toggle: could not remember that.", error);
+    return false;
   }
 }
 
@@ -41,7 +45,9 @@ const CSS = `
   :host { display: inline-block; width: var(--manhole-size, 44px); height: var(--manhole-size, 44px); flex: none; vertical-align: middle; }
   :host([hidden]) { display: none; }
   button { position: relative; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  button:focus-visible { outline: 3px solid var(--manhole-focus, #2f7de1); outline-offset: 5px; }
+  button:focus-visible { outline: none; }
+  /* Drawn over the art and sized in proportion, since the rim grows with the switch. */
+  button:focus-visible::after { content: ""; position: absolute; inset: -4.6%; border-radius: 50%; outline: 3px solid var(--manhole-focus, #2872d4); outline-offset: 3px; pointer-events: none; }
   .cover { transition: transform 260ms cubic-bezier(.2, .8, .3, 1.2); }
   .feelers { transition: scale 200ms ease-in, opacity 0s 200ms; }
   /* Ajar under the pointer, with something feeling its way out. */
@@ -59,7 +65,7 @@ const CSS = `
 `;
 
 export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
-  static observedAttributes = ["label", "liquid", "cover"];
+  static observedAttributes = ["label", "liquid", "cover", "attribute"];
 
   #button;
   #art;
@@ -103,7 +109,7 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     switches.add(this);
     this.attributeChangedCallback();
     this.#resize.observe(this);
-    this.#pageChanges.observe(root, { attributes: true, attributeFilter: [this.#attribute] });
+    this.#watchPage();
     deviceDark.addEventListener("change", this.#followDevice);
     addEventListener("storage", this.#followStorage);
     // Moved during its effect: the page is still on its way to what was chosen.
@@ -111,6 +117,7 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     const theme = this.#pageTheme() ?? this.#saved() ?? this.#deviceTheme();
     this.#show(theme);
     if (this.#pageTheme() !== theme) this.#apply(theme);
+    this.#takeEarlyTheme();
   }
 
   disconnectedCallback() {
@@ -122,7 +129,8 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     removeEventListener("storage", this.#followStorage);
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(name, before, after) {
+    if (name === "attribute" && before !== after && switches.has(this)) this.#changeAttribute();
     this.#button.setAttribute("aria-label", this.getAttribute("label") ?? "Dark mode");
     this.#art.dataset.liquid = this.getAttribute("liquid") ?? "ink";
     this.#art.dataset.cover = this.getAttribute("cover") ?? "manhole";
@@ -182,6 +190,28 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     return read("sessionStorage", SEEN_KEY) && this.getAttribute("repeat") !== "full" ? full * (QUICK_MS / TOTAL_MS) : full;
   }
 
+  // Set before this was defined, it's a plain property that hides the real one.
+  #takeEarlyTheme() {
+    if (!Object.hasOwn(this, "theme")) return;
+    const { theme } = this;
+    delete this.theme;
+    if (theme === "dark" || theme === "light") this.theme = theme;
+  }
+
+  #watchPage() {
+    this.#pageChanges.disconnect();
+    this.#pageChanges.observe(root, { attributes: true, attributeFilter: [this.#attribute] });
+  }
+
+  #changeAttribute() {
+    this.#watchPage();
+    // It sets the new one as it ends.
+    if (this.#effect) return this.#effect.finish();
+    // Without the class, a page is only known to be light if another switch is looking after it.
+    const shared = [...switches].some((each) => each !== this && each.#attribute === this.#attribute);
+    this.#apply((shared ? this.#shownTheme() : this.#pageTheme()) ?? this.#theme);
+  }
+
   #headFor(theme) {
     this.#theme = theme;
     this.#button.setAttribute("aria-checked", String(theme === "dark"));
@@ -189,7 +219,8 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
 
   #choose(theme) {
     this.#headFor(theme);
-    if (this.#storageKey) write("localStorage", this.#storageKey, theme);
+    if (this.#storageKey && write("localStorage", this.#storageKey, theme)) unsaved.delete(this.#attribute);
+    else unsaved.set(this.#attribute, theme);
   }
 
   // Comes last, since a listener may choose again.
@@ -213,6 +244,8 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
   #follow() {
     const theme = this.#shownTheme();
     if (!theme) return;
+    // The site has since moved on from it. During an effect, the page just hasn't got there yet.
+    if (!this.#rival && theme !== unsaved.get(this.#attribute)) unsaved.delete(this.#attribute);
     if (!this.#effect) this.#show(theme);
     else if (theme !== this.#pageShows && theme !== this.#theme) this.#finishOn(theme);
     this.#pageShows = theme;
@@ -222,7 +255,10 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     if (!this.#saved()) this.#moveTo(this.#deviceTheme());
   };
   #followStorage = (event) => {
-    if (event.key && event.key === this.#storageKey) this.#moveTo(this.#saved() ?? this.#deviceTheme());
+    // Without a key, everything was cleared.
+    if (!this.#storageKey || event.storageArea === window.sessionStorage || (event.key ?? this.#storageKey) !== this.#storageKey) return;
+    unsaved.delete(this.#attribute);
+    this.#moveTo(this.#saved() ?? this.#deviceTheme());
   };
   #moveTo(theme) {
     const rival = this.#rival;
@@ -248,10 +284,10 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
   }
   #saved() {
     const saved = this.#storageKey && read("localStorage", this.#storageKey);
-    return saved === "dark" || saved === "light" ? saved : null;
+    return saved === "dark" || saved === "light" ? saved : (unsaved.get(this.#attribute) ?? null);
   }
   #shownTheme() {
-    return this.#pageTheme() ?? (this.#attribute === "class" ? "light" : null);
+    return this.#pageTheme() ?? (this.#attribute === "class" || !root.hasAttribute(this.#attribute) ? "light" : null);
   }
   #pageTheme() {
     // Without the class a page may be light, or not have decided yet.

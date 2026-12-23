@@ -79,11 +79,12 @@ From JavaScript: `toggle()` plays the effect, setting `theme` changes the page a
 
 ## Good to know
 
-- Clicking it again midway turns the effect round. Clicking anywhere else ends it, except in browsers without view transitions, where the click goes to your page as usual.
+- Clicking it again midway turns the effect round. Clicking anywhere else ends it, though what you clicked needs a second click. The exception is browsers without view transitions, where the click goes to your page as usual and the effect carries on.
 - With reduced motion, the page just changes.
 - It uses view transitions. Browsers without them get a version where solid colour hides the change.
 - While it runs, your page's own `view-transition-name`s and CSS transitions are paused.
-- If something else on your site changes the mode, the switch follows.
+- If something else on your site changes the mode, the switch follows. Removing the attribute counts as light.
+- Until someone chooses, the page follows the device's setting.
 
 ## Work on it
 

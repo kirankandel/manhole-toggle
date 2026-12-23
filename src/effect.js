@@ -26,13 +26,14 @@ const PAGE_CSS = `
   .manhole-solid { position: fixed; z-index: 2147483646; inset: 0; background: var(--manhole-flood); pointer-events: none; }
 `;
 
-let pageStyled = false;
+let pageSheet = null;
 function stylePage() {
-  if (pageStyled) return;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(PAGE_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  pageStyled = true;
+  if (!pageSheet) {
+    pageSheet = new CSSStyleSheet();
+    pageSheet.replaceSync(PAGE_CSS);
+  }
+  // Checked each time, since the page may have replaced the whole list.
+  if (!document.adoptedStyleSheets.includes(pageSheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, pageSheet];
 }
 
 /**
@@ -53,6 +54,10 @@ export function startEffect({ host, art, from, rate, apply }) {
   let finished = false;
   let animations = [];
   const wanted = () => (forwards ? to : from);
+  const finish = () => {
+    finished = true;
+    for (const animation of animations) animation.finish();
+  };
   const play = (element, keyframes, pseudoElement) => {
     const animation = element.animate(keyframes, { duration: timeline.TOTAL_MS, fill: "both", pseudoElement });
     animation.playbackRate = forwards ? rate : -rate;
@@ -107,6 +112,8 @@ export function startEffect({ host, art, from, rate, apply }) {
   async function withSolidColour() {
     const solid = Object.assign(document.createElement("div"), { className: "manhole-solid" });
     root.append(solid);
+    // The liquid was drawn to cover the window as it was.
+    addEventListener("resize", finish);
     let watching = true;
     try {
       play(solid, timeline.solidKeyframes(to, flood()));
@@ -121,6 +128,7 @@ export function startEffect({ host, art, from, rate, apply }) {
       await main.finished;
     } finally {
       watching = false;
+      removeEventListener("resize", finish);
       solid.remove();
     }
   }
@@ -157,10 +165,7 @@ export function startEffect({ host, art, from, rate, apply }) {
       return wanted();
     },
     /** Jumps to the end of the way it's going. */
-    finish() {
-      finished = true;
-      for (const animation of animations) animation.finish();
-    },
+    finish,
   };
 }
 
