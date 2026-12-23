@@ -4,7 +4,7 @@ A dark mode switch that opens like a manhole. The cover slides off, black liquid
 
 [![The cover slides off, black liquid floods the page and leaves it dark, then drains back down the hole.](demo/demo.gif)](https://kirankandel.github.io/manhole-toggle/demo/)
 
-[Try it live](https://kirankandel.github.io/manhole-toggle/demo/), or open `demo/index.html`.
+[Try it live](https://kirankandel.github.io/manhole-toggle/demo/), or open `demo/index.html`. It's [on npm](https://www.npmjs.com/package/manhole-toggle).
 
 ## Use it
 
@@ -16,10 +16,10 @@ npm install manhole-toggle
 import "manhole-toggle";
 ```
 
-Then put `<manhole-toggle></manhole-toggle>` where you want the switch. Without a build step, copy `dist/manhole-toggle.js` to your site instead:
+Then put `<manhole-toggle></manhole-toggle>` where you want the switch. Without a build step, load it from a CDN instead, or copy `dist/manhole-toggle.js` to your site:
 
 ```html
-<script type="module" src="manhole-toggle.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/manhole-toggle@0.1/dist/manhole-toggle.js"></script>
 
 <manhole-toggle></manhole-toggle>
 ```

@@ -202,7 +202,7 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     await page.ev(`(document.getElementById("big").shadowRoot.querySelector("button").focus(), 1)`);
     await page.enter(); await settled();
     check("the Enter key works it", (await state()) === DARK, await state());
-    await page.ev(`(document.querySelector("header a").focus(), 1)`); await page.tab();
+    await page.ev(`(document.querySelector("header a:last-of-type").focus(), 1)`); await page.tab();
     const ring = await page.ev(`(()=>{const button=document.getElementById("big").shadowRoot.querySelector("button");const ring=getComputedStyle(button,"::after");return {style:ring.outlineStyle,clear:-parseFloat(ring.top)+parseFloat(ring.outlineOffset)-button.offsetWidth*2/44}})()`);
     check("the focus ring clears the rim on a large switch", ring.style === "solid" && ring.clear >= 2, ring);
     await page.ev(`(document.getElementById("big").theme="light", 1)`);

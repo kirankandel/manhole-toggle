@@ -18,6 +18,7 @@
   .street { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: linear-gradient(var(--joint) 0 3px, transparent 3px) 0 0 / 100% 168px, linear-gradient(90deg, var(--joint) 0 3px, transparent 3px) calc(50% - 1.5px) 0 / 168px 100%; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(18px, 4vw, 48px); }
   .sign { margin: 0; font-size: 26px; }
+  nav { display: flex; gap: 20px; }
   a { color: inherit; text-underline-offset: 4px; }
   .hole { position: relative; z-index: 1; display: grid; place-items: center; padding: 24px; }
   .hole manhole-toggle { --manhole-size: min(46svh, 68vw, 400px); }
@@ -49,7 +50,7 @@
 </head>
 <body>
 <section class="street">
-  <header><p class="sign">Manhole toggle</p><a href="#use">Use it</a></header>
+  <header><p class="sign">Manhole toggle</p><nav><a href="#use">Use it</a><a href="https://www.npmjs.com/package/manhole-toggle">npm</a><a href="https://github.com/kirankandel/manhole-toggle">GitHub</a></nav></header>
   <div class="hole"><manhole-toggle id="big" repeat="full"></manhole-toggle></div>
   <div class="kerb">
     <div><h1>Something lives under your dark mode switch</h1><p>Press the cover. Press it again before it's done and whatever got out is dragged back in.</p></div>
@@ -64,7 +65,9 @@
   <section><h2>At its real size</h2><div class="sample"><b>Your site</b><span>Docs</span><span>Blog</span><manhole-toggle></manhole-toggle></div>
     <div class="sizes"><manhole-toggle style="--manhole-size: 32px"></manhole-toggle><manhole-toggle></manhole-toggle><manhole-toggle style="--manhole-size: 72px"></manhole-toggle><manhole-toggle style="--manhole-size: 120px"></manhole-toggle></div>
     <p>It plays in full once a visit, then takes half the time. A click anywhere else finishes it.</p></section>
-  <section id="use"><h2>Use it</h2><pre><code>&lt;script type="module" src="manhole-toggle.js"&gt;&lt;/script&gt;
+  <section id="use"><h2>Use it</h2><pre><code>npm install manhole-toggle
+
+import "manhole-toggle";
 
 &lt;manhole-toggle&gt;&lt;/manhole-toggle&gt;</code></pre></section>
   <section><h2>Make it yours</h2><dl>
