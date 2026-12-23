@@ -5,8 +5,11 @@
   "type": "module",
   "main": "dist/manhole-toggle.js",
   "types": "src/index.d.ts",
-  "exports": { ".": { "types": "./src/index.d.ts", "default": "./dist/manhole-toggle.js" } },
-  "files": ["dist", "src/index.d.ts"],
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./dist/manhole-toggle.js" },
+    "./react": { "types": "./src/react.d.ts" }
+  },
+  "files": ["dist", "src/index.d.ts", "src/react.d.ts"],
   "sideEffects": true,
   "scripts": {
     "build": "bun scripts/build.ts",
@@ -14,5 +17,8 @@
     "test:browsers": "bun scripts/build.ts && bun test/browsers.ts"
   },
   "keywords": ["dark-mode", "theme-toggle", "web-component", "view-transitions", "animation"],
+  "homepage": "https://kirankandel.github.io/manhole-toggle/demo/",
+  "repository": { "type": "git", "url": "git+https://github.com/kirankandel/manhole-toggle.git" },
+  "bugs": "https://github.com/kirankandel/manhole-toggle/issues",
   "license": "MIT"
 }

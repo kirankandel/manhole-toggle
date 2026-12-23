@@ -25,6 +25,12 @@ It sets `data-theme="dark"` or `"light"` on the `<html>` element. Your own CSS d
 
 It's one file with no dependencies, and a plain HTML element, so it can go in a React, Vue or Svelte page too.
 
+For React with TypeScript, install it as a package and add this to one of your files, so `<manhole-toggle>` is a known tag:
+
+```ts
+import type {} from "manhole-toggle/react";
+```
+
 To stop a saved dark page flashing light while it loads, put this in the `<head>`, before your styles:
 
 ```html
