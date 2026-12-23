@@ -36,13 +36,14 @@ const socket = async (url: string) => {
 };
 const retry = async <T>(attempt: () => Promise<T>): Promise<T> => { for (let i = 0; ; i++) try { return await attempt(); } catch (error) { if (i > 60) throw error; await Bun.sleep(200); } };
 
+// Without transitions it also lacks checkVisibility, like Safari before 17.4.
 async function chrome(withoutTransitions = false): Promise<Page> {
   const port = withoutTransitions ? 9772 : 9771;
   const proc = Bun.spawn(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--headless=new", "--no-first-run", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "mt-"))}`, "about:blank"], { stderr: "ignore", stdout: "ignore" });
   const target = await retry(async () => (await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json()) as any);
   const send = await socket(target.webSocketDebuggerUrl);
   await send("Page.enable");
-  if (withoutTransitions) await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Document.prototype.startViewTransition" });
+  if (withoutTransitions) await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Document.prototype.startViewTransition; delete Element.prototype.checkVisibility" });
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
   const mouse = (type: string, x: number, y: number) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   return {
@@ -128,6 +129,54 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     check("so does a choice made in another tab", (await state()) === LIGHT, await state());
     await page.click(...spot); await started(); await page.ev(`(document.getElementById("big").theme="dark", 1)`); await settled();
     check("setting the theme it's already heading for ends there", (await state()) === DARK, await state());
+
+    // Goes from light towards dark, runs some code on the way, and says how it ended.
+    const midway = async (code: string, ms?: number) => {
+      await page.ev(`(document.getElementById("big").theme="light", 1)`); await settled();
+      await page.click(...spot); await started();
+      if (ms) { await hold(ms); await Bun.sleep(100); }
+      await page.ev(`(()=>{const big=document.getElementById("big"),other=[...document.querySelectorAll("manhole-toggle")].find(t=>t!==big);${code};return 1})()`);
+      await settled(); await Bun.sleep(50);
+      return state();
+    };
+    const same = async () => page.ev(`new Set([...document.querySelectorAll("manhole-toggle")].map(t=>t.theme)).size === 1`);
+    for (const [when, ms] of [["early", undefined], ["late", 850]] as const) {
+      const set = await midway(`other.theme="light"`, ms);
+      check(`another switch set ${when} in the effect wins`, set === LIGHT && (await same()), set);
+      const toggled = await midway(`other.toggle()`, ms);
+      check(`another switch toggled ${when} in the effect turns it back`, toggled === LIGHT && (await same()), toggled);
+    }
+    const outside = await midway(`document.documentElement.dataset.theme="light"`, 850);
+    check("the site's own change during the effect wins", outside === "light light false dark 0 false", outside);
+    const moved = await midway(`big.parentNode.append(big)`);
+    check("moving the switch during the effect keeps it in step", moved === DARK, moved);
+
+    await page.ev(`(()=>{const big=document.getElementById("big");big.theme="light";big.addEventListener("themechange",()=>{big.theme="light"},{once:true});big.toggle();return 1})()`); await settled(); await Bun.sleep(50);
+    check("a listener can refuse the change", (await state()) === LIGHT, await state());
+    const mirrored = await page.ev(`(async()=>{const big=document.getElementById("big");let events=0;const mirror=(event)=>{if(++events<20)big.theme=event.detail.theme};big.addEventListener("themechange",mirror);big.toggle();await new Promise(r=>setTimeout(r,150));const playing=!!document.querySelector("manhole-stage");big.removeEventListener("themechange",mirror);return [events,playing].join()})()`); await settled();
+    check("a listener that sets the same theme neither loops nor cuts the effect short", mirrored === "1,true" && (await state()) === DARK, [mirrored, await state()]);
+
+    const copied = await page.ev(`(async()=>{const big=document.getElementById("big");big.theme="light";const copy=(event)=>{document.documentElement.dataset.theme=event.detail.theme};big.addEventListener("themechange",copy);big.toggle();await new Promise(r=>setTimeout(r,150));const playing=!!document.querySelector("manhole-stage");big.removeEventListener("themechange",copy);return playing})()`); await settled();
+    check("a listener that sets the page's attribute doesn't cut the effect short", copied && (await state()) === DARK, [copied, await state()]);
+    await page.ev(`(document.getElementById("big").theme="light", 1)`); await Bun.sleep(50);
+    const last = await page.ev(`(()=>{const [a,b]=document.querySelectorAll("manhole-toggle");let heard;const hear=(event)=>{heard=event.detail.theme};document.addEventListener("themechange",hear);a.theme="dark";b.theme="light";document.removeEventListener("themechange",hear);return heard})()`);
+    check("the last event names the mode the page is in", last === "light" && (await state()) === LIGHT, [last, await state()]);
+    // Switches of their own, that set something else on the page.
+    const extra = (attribute: string, count: number) => `const [x,y]=Array.from({length:${count}},()=>{const t=document.createElement("manhole-toggle");t.className="extra";t.setAttribute("attribute","${attribute}");t.setAttribute("storage-key","");document.body.append(t);return t});`;
+    const dropExtra = () => page.ev(`(document.querySelectorAll(".extra").forEach(t=>t.remove()), 1)`);
+    await page.ev(`(()=>{const big=document.getElementById("big");big.theme="light";${extra("data-mode", 1)}big.toggle();x.theme="dark";return 1})()`); await settled();
+    const mode = await page.ev(`document.documentElement.dataset.mode`); await dropExtra();
+    check("a switch with its own attribute sets it during another's effect", mode === "dark", mode);
+    for (const [what, code] of [["set", `x.theme="dark";x.theme="light"`], ["toggled", `x.theme="dark";x.toggle()`]] as const) {
+      await page.ev(`(()=>{const big=document.getElementById("big");big.theme="light";document.documentElement.dataset.mode="light";${extra("data-mode", 1)}big.toggle();${code};return 1})()`); await settled();
+      const apart = await page.ev(`document.documentElement.dataset.mode+" "+document.querySelector(".extra").theme`); await dropExtra();
+      check(`a switch with its own attribute, ${what}, leaves another's effect alone`, apart === "light light" && (await state()) === DARK, [apart, await state()]);
+    }
+    await page.ev(`(document.documentElement.classList.remove("dark"), 1)`);
+    await page.ev(`(()=>{${extra("class", 2)}x.theme="light";x.toggle();y.theme="dark";x.toggle();return 1})()`); await settled(); await Bun.sleep(50);
+    const pair = await page.ev(`[...document.querySelectorAll(".extra")].map(t=>t.theme).join()+" "+document.documentElement.classList.contains("dark")`); await dropExtra();
+    check("every switch is in step after another's effect is turned round", pair === "light,light false", pair);
+
     await page.ev(`(document.documentElement.dataset.theme="light", 1)`); await Bun.sleep(50);
     check("every switch follows when the site changes the mode itself", (await page.ev(`[...document.querySelectorAll("manhole-toggle")].every(t=>t.theme==="light")`)) === true);
 
@@ -151,6 +200,11 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     check("a site's own transition names and fades are set aside", (await page.ev(`[getComputedStyle(document.querySelector(".kerb")).viewTransitionName ?? "none", getComputedStyle(document.body).transitionDuration].join()`)) === "none,0s", await page.ev(`getComputedStyle(document.querySelector(".kerb")).viewTransitionName`));
     await release(); await settled();
     check("and come back afterwards", (await page.ev(`getComputedStyle(document.body).transitionDuration`)).includes("0.4s"));
+
+    await page.ev(`(document.getElementById("big").theme="light", 1)`); await Bun.sleep(500);
+    await page.click(...spot); await started(); await hold(850); await Bun.sleep(100); await release(); await page.click(...spot);
+    const fading = await page.ev(`(async()=>{const frame=()=>new Promise(requestAnimationFrame);while(document.querySelector("manhole-stage"))await frame();await frame();return document.getAnimations().filter(a=>a.transitionProperty).length})()`);
+    check("turned round, it doesn't leave the site's colours fading", fading === 0, fading);
 
     if (PICTURES) {
       const shots: string[] = [];

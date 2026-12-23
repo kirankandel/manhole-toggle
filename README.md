@@ -8,7 +8,15 @@ A dark mode switch that opens like a manhole. The cover slides off, black liquid
 
 ## Use it
 
-Copy `dist/manhole-toggle.js` to your site:
+```sh
+npm install manhole-toggle
+```
+
+```js
+import "manhole-toggle";
+```
+
+Then put `<manhole-toggle></manhole-toggle>` where you want the switch. Without a build step, copy `dist/manhole-toggle.js` to your site instead:
 
 ```html
 <script type="module" src="manhole-toggle.js"></script>
@@ -25,9 +33,10 @@ It sets `data-theme="dark"` or `"light"` on the `<html>` element. Your own CSS d
 
 It's one file with no dependencies, and a plain HTML element, so it can go in a React, Vue or Svelte page too.
 
-For React with TypeScript, install it as a package and add this to one of your files, so `<manhole-toggle>` is a known tag:
+For React with TypeScript, add the types too, so `<manhole-toggle>` is a known tag:
 
 ```ts
+import "manhole-toggle";
 import type {} from "manhole-toggle/react";
 ```
 
@@ -66,7 +75,7 @@ If you set `storage-key`, use the same key here.
 
 Set these in CSS to change its looks: `--manhole-size` (44px), `--manhole-liquid`, `--manhole-edge`, `--manhole-glint`, `--manhole-rim`, `--manhole-focus`, `--manhole-cover-light`, `--manhole-cover-dark`, `--manhole-mark-light`, `--manhole-mark-dark`, `--manhole-label-light`, `--manhole-label-dark`.
 
-From JavaScript: `toggle()` plays the effect, setting `theme` changes the page at once, and a `themechange` event with `detail.theme` fires on each choice.
+From JavaScript: `toggle()` plays the effect, setting `theme` changes the page at once, and a `themechange` event with `detail.theme` fires when a choice made with the switch, or by setting `theme`, changes it. The switch sets the page's mode itself, so a listener doesn't need to.
 
 ## Good to know
 

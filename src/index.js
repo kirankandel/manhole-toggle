@@ -15,6 +15,10 @@ const root = globalThis.document?.documentElement;
 const deviceDark = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 
+// The switch whose effect is running. The page is shared, so there's only ever one.
+let performer = null;
+const switches = new Set();
+
 // Storage can be blocked; the switch still works, it just doesn't remember.
 function read(store, key) {
   try {
@@ -30,6 +34,8 @@ function write(store, key, value) {
     console.warn("manhole-toggle: could not remember that.", error);
   }
 }
+
+const opposite = (theme) => (theme === "dark" ? "light" : "dark");
 
 const CSS = `
   :host { display: inline-block; width: var(--manhole-size, 44px); height: var(--manhole-size, 44px); flex: none; vertical-align: middle; }
@@ -60,6 +66,8 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
   #effect = null;
   // Where the page is heading, which during the effect may not be what it shows yet.
   #theme = "light";
+  // What the page was last known to show, to tell the effect's own changes from anyone else's.
+  #pageShows = null;
   #resize = new ResizeObserver(() => this.#fit());
   #pageChanges = new MutationObserver(() => this.#follow());
 
@@ -81,23 +89,32 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
   }
   set theme(value) {
     const theme = value === "dark" ? "dark" : "light";
-    this.#finishOn(theme);
+    const rival = this.#rival;
+    const coming = rival?.#theme === theme;
+    const changes = this.#theme !== theme || (rival ? !coming : this.#shownTheme() !== theme);
+    if (!coming) rival?.#finishOn(theme);
     this.#choose(theme);
-    this.#apply(this.#theme);
+    // An effect already heading there changes the page itself.
+    if (!coming) this.#apply(theme);
+    if (changes) this.#announce();
   }
 
   connectedCallback() {
+    switches.add(this);
     this.attributeChangedCallback();
     this.#resize.observe(this);
     this.#pageChanges.observe(root, { attributes: true, attributeFilter: [this.#attribute] });
     deviceDark.addEventListener("change", this.#followDevice);
     addEventListener("storage", this.#followStorage);
+    // Moved during its effect: the page is still on its way to what was chosen.
+    if (this.#effect) return;
     const theme = this.#pageTheme() ?? this.#saved() ?? this.#deviceTheme();
     this.#show(theme);
     if (this.#pageTheme() !== theme) this.#apply(theme);
   }
 
   disconnectedCallback() {
+    switches.delete(this);
     this.#effect?.finish();
     this.#resize.disconnect();
     this.#pageChanges.disconnect();
@@ -113,28 +130,39 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
 
   /** Changes the mode with the effect. During the effect, turns it round instead. */
   toggle() {
-    if (this.#effect) return this.#choose(this.#effect.reverse());
+    if (performer && performer !== this) {
+      this.theme = opposite((this.#rival ?? this).#theme);
+      return;
+    }
     const from = this.#theme;
-    this.#choose(from === "dark" ? "light" : "dark");
-    if (reducedMotion.matches || document.hidden || !this.checkVisibility()) return this.#apply(this.#theme);
-    this.#perform(from);
+    this.#choose(opposite(from));
+    if (this.#effect) this.#effect.reverse();
+    // Safari before 17.4 can't say whether it's visible.
+    else if (reducedMotion.matches || document.hidden || this.checkVisibility?.() === false) this.#apply(this.#theme);
+    else this.#perform(from);
+    this.#announce();
   }
 
   async #perform(from) {
+    performer = this;
+    this.#pageShows = from;
     this.#effect = startEffect({ host: this, art: this.#art, from, rate: TOTAL_MS / this.#duration(), apply: (theme) => this.#apply(theme) });
     write("sessionStorage", SEEN_KEY, "1");
     addEventListener("click", this.#clickDuringEffect, true);
     await this.#effect.done;
     removeEventListener("click", this.#clickDuringEffect, true);
     this.#effect = null;
+    performer = null;
     this.#show(this.#theme);
+    // Turned round, the page may never have changed, which leaves nothing for the others to notice.
+    for (const each of switches) each.#follow();
   }
 
   // The effect sets the page's mode once more as it ends, so it has to be heading for the right one.
   #finishOn(theme) {
-    if (!this.#effect) return;
     if (theme !== this.#theme) this.#effect.reverse();
     this.#effect.finish();
+    this.#headFor(theme);
   }
 
   // The page's picture covers the page, so clicks land on the root. On the switch, one turns the
@@ -154,29 +182,40 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     return read("sessionStorage", SEEN_KEY) && this.getAttribute("repeat") !== "full" ? full * (QUICK_MS / TOTAL_MS) : full;
   }
 
-  #choose(theme) {
+  #headFor(theme) {
     this.#theme = theme;
     this.#button.setAttribute("aria-checked", String(theme === "dark"));
+  }
+
+  #choose(theme) {
+    this.#headFor(theme);
     if (this.#storageKey) write("localStorage", this.#storageKey, theme);
-    this.dispatchEvent(new CustomEvent("themechange", { bubbles: true, detail: { theme } }));
+  }
+
+  // Comes last, since a listener may choose again.
+  #announce() {
+    this.dispatchEvent(new CustomEvent("themechange", { bubbles: true, detail: { theme: this.#theme } }));
   }
 
   #show(theme) {
-    this.#theme = theme;
+    this.#headFor(theme);
     this.#art.dataset.theme = theme;
-    this.#button.setAttribute("aria-checked", String(theme === "dark"));
   }
 
   #apply(theme) {
     if (this.#attribute === "class") root.classList.toggle("dark", theme === "dark");
     else root.setAttribute(this.#attribute, theme);
+    this.#pageShows = theme;
     if (!this.#effect) this.#show(theme);
   }
 
   // Something else changed the page's mode.
   #follow() {
-    const theme = this.#pageTheme() ?? (this.#attribute === "class" ? "light" : null);
-    if (!this.#effect && theme && theme !== this.#theme) this.#show(theme);
+    const theme = this.#shownTheme();
+    if (!theme) return;
+    if (!this.#effect) this.#show(theme);
+    else if (theme !== this.#pageShows && theme !== this.#theme) this.#finishOn(theme);
+    this.#pageShows = theme;
   }
 
   #followDevice = () => {
@@ -186,9 +225,16 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
     if (event.key && event.key === this.#storageKey) this.#moveTo(this.#saved() ?? this.#deviceTheme());
   };
   #moveTo(theme) {
-    this.#finishOn(theme);
+    const rival = this.#rival;
+    if (rival?.#theme === theme) return;
+    rival?.#finishOn(theme);
     this.#show(theme);
     this.#apply(theme);
+  }
+
+  // The switch whose effect is changing what this one controls, which may be itself.
+  get #rival() {
+    return performer?.#attribute === this.#attribute ? performer : null;
   }
 
   get #attribute() {
@@ -203,6 +249,9 @@ export class ManholeToggle extends (globalThis.HTMLElement ?? class {}) {
   #saved() {
     const saved = this.#storageKey && read("localStorage", this.#storageKey);
     return saved === "dark" || saved === "light" ? saved : null;
+  }
+  #shownTheme() {
+    return this.#pageTheme() ?? (this.#attribute === "class" ? "light" : null);
   }
   #pageTheme() {
     // Without the class a page may be light, or not have decided yet.

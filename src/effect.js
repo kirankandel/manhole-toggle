@@ -141,6 +141,8 @@ export function startEffect({ host, art, from, rate, apply }) {
       for (const animation of animations) animation.cancel();
       stage.remove();
       root.style.removeProperty("--manhole-flood");
+      // Settles the page's colours while its own fades are still set aside, or they'd fade in from the wrong ones.
+      root.getBoundingClientRect();
       delete root.dataset.manholePage;
       host.toggleAttribute("performing", false);
     }
