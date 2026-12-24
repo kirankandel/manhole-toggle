@@ -108,6 +108,12 @@ async function run(name: string, open: () => Promise<Page>, transitions: boolean
     // However busy the computer is, but an effect that never ends still fails.
     const settled = async () => { for (let i = 0; i < 100; i++) { await Bun.sleep(50); if (!(await page.ev(`!!document.querySelector("manhole-stage")`))) return; } };
 
+    for (const width of [390, 320]) {
+      await page.size(width, 844);
+      const wide = await page.ev(`document.documentElement.scrollWidth`);
+      check(`the demo fits a ${width}px screen`, wide <= width, wide);
+    }
+    await page.size(1280, 860);
     check("uses view transitions here", (await page.ev(`"startViewTransition" in document`)) === transitions);
     await page.click(...spot); await settled();
     check("a click goes dark, remembers it and tidies up", (await state()) === DARK, await state());

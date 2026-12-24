@@ -36,7 +36,7 @@
   .choices input:focus-visible + span { outline: 3px solid #2f7de1; outline-offset: 3px; position: relative; }
   .speed { display: grid; flex: 1 1 200px; max-width: 300px; }
   .speed input { width: 100%; height: 46px; margin: 0; accent-color: var(--line); }
-  main { max-width: 1040px; margin: auto; padding: 72px clamp(18px, 4vw, 48px) 96px; display: grid; gap: 64px; }
+  main { max-width: 1040px; margin: auto; padding: 72px clamp(18px, 4vw, 48px) 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 64px; }
   h2 { font-size: 36px; margin: 0 0 14px; }
   .sample { display: flex; align-items: center; gap: 18px; padding: 14px 20px; background: var(--slab); }
   .sample b { margin-right: auto; }
